@@ -155,6 +155,20 @@ openproject.admin_user.name="Firstname Lastname"
 openproject.admin_user.mail="admin@example.com"
 ```
 
+### Caching assets
+
+The web pods serve the frontend assets (JavaScript, CSS, fonts and images under `<railsRelativeUrlRoot>/assets`).
+Since OpenProject 18.0, the image contains precompressed `.br` and `.gz` files for them.
+The responses also allow shared caches to keep the assets for one year (`s-maxage=31536000`).
+
+In larger installations, you can put a CDN or a caching proxy in front of the assets, so that the web pods don't need to serve them again for each browser. There are two options:
+
+- **CDN as asset host:** Create a CDN distribution that uses your OpenProject hostname as its origin. Then set `environment.OPENPROJECT_RAILS__ASSET__HOST` to the CDN URL. OpenProject then loads all files under `/assets/` from the CDN.
+- **Caching proxy in front of the Ingress:** Cache only the requests under `<railsRelativeUrlRoot>/assets/`. Respect the `Vary: Accept-Encoding` header, so that each client gets only an encoding that it accepts.
+
+Most asset files have a content hash in their name, so their URL changes with each release. Some files don't, for example `frontend/openapi-explorer.js`.
+Purge the cached `/assets/` path after each upgrade, or cache only the files with a content hash in their name.
+
 ### TMP volume mounts
 
 OpenProject needs some tmp volumes to be mounted in `/app/tmp`  and `/tmp`, if `containerSecurityContext.readOnlyRootFilesystem` is set to true.
