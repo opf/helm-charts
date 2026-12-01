@@ -55,18 +55,32 @@ if [ "$ATTACHMENTS_STORAGE" = "s3" ]; then
   : "$OPENPROJECT_FOG_CREDENTIALS_AWS__ACCESS__KEY__ID"
   : "$OPENPROJECT_FOG_CREDENTIALS_AWS__SECRET__ACCESS__KEY"
   : "$OPENPROJECT_FOG_CREDENTIALS_REGION"
-  : "$OPENPROJECT_FOG_CREDENTIALS_ENDPOINT"
   : "$OPENPROJECT_FOG_DIRECTORY"
 
-  rclone config create remote-files s3 \
-    provider Other \
-    env_auth false \
-    access_key_id "$OPENPROJECT_FOG_CREDENTIALS_AWS__ACCESS__KEY__ID" \
-    secret_access_key "$OPENPROJECT_FOG_CREDENTIALS_AWS__SECRET__ACCESS__KEY" \
-    region "$OPENPROJECT_FOG_CREDENTIALS_REGION" \
-    endpoint "$OPENPROJECT_FOG_CREDENTIALS_ENDPOINT" \
-    location_constraint "$OPENPROJECT_FOG_CREDENTIALS_REGION" \
+  # Like OpenProject (fog), use the endpoint (s3.endpoint) or else host and port (s3.host, s3.port).
+  # Without either, the bucket is on AWS S3 and rclone derives the endpoint from the region.
+  s3_endpoint="${OPENPROJECT_FOG_CREDENTIALS_ENDPOINT:-}"
+  s3_host="${OPENPROJECT_FOG_CREDENTIALS_HOST:-}"
+  s3_port="${OPENPROJECT_FOG_CREDENTIALS_PORT:-}"
+  if [ -z "$s3_endpoint" ] && [ -n "$s3_host" ]; then
+    s3_endpoint="https://$s3_host${s3_port:+:$s3_port}"
+  fi
+
+  rclone_opts=(
+    env_auth false
+    access_key_id "$OPENPROJECT_FOG_CREDENTIALS_AWS__ACCESS__KEY__ID"
+    secret_access_key "$OPENPROJECT_FOG_CREDENTIALS_AWS__SECRET__ACCESS__KEY"
+    region "$OPENPROJECT_FOG_CREDENTIALS_REGION"
+    location_constraint "$OPENPROJECT_FOG_CREDENTIALS_REGION"
     acl private
+  )
+  if [ -n "$s3_endpoint" ]; then
+    rclone_opts+=(provider Other endpoint "$s3_endpoint")
+  else
+    rclone_opts+=(provider AWS)
+  fi
+
+  rclone config create remote-files s3 "${rclone_opts[@]}"
 
   # Run in the background rather than with --daemon, which discards the mount's errors, so
   # they end up in the container log. The mounts go away together with the container.
