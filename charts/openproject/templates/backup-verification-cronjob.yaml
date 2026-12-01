@@ -45,6 +45,7 @@ spec:
                 name: {{ include "common.names.fullname" . }}-backup-scripts
                 defaultMode: 0755
             {{- include "openproject.backup.cacheVolume" (dict "component" "backup-verification" "context" $) | nindent 12 }}
+            {{- include "openproject.backup.caVolume" . | nindent 12 }}
             - name: tmp
               emptyDir: {}
           containers:
@@ -62,6 +63,7 @@ spec:
                 {{- end }}
               env:
                 {{- include "openproject.backup.kopiaPasswordEnv" . | nindent 16 }}
+                {{- include "openproject.backup.caEnv" . | nindent 16 }}
               resources:
                 {{- toYaml .Values.backup.resources | nindent 16 }}
               volumeMounts:
@@ -71,4 +73,5 @@ spec:
                   mountPath: /mnt/cache
                 - name: tmp
                   mountPath: /tmp
+                {{- include "openproject.backup.caVolumeMount" . | nindent 16 }}
 {{- end }}

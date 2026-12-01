@@ -502,11 +502,43 @@ Usage: include "openproject.backup.cacheVolume" (dict "component" "backup" "cont
 */}}
 {{- define "openproject.backup.cacheVolume" -}}
 - name: backup-cache
-{{- if .Values.backup.cache.persistent }}
+{{- if .context.Values.backup.cache.persistent }}
   persistentVolumeClaim:
-    claimName: {{ include "common.names.fullname" . }}-backup-cache
+    claimName: {{ include "common.names.fullname" .context }}-{{ .component }}-cache
 {{- else }}
   emptyDir: {}
+{{- end }}
+{{- end }}
+
+{{/*
+Custom root CA (egress.tls.rootCA) for backup pods: volume, volume mount and env vars.
+kopia and rclone (Go) as well as curl honor SSL_CERT_FILE and SSL_CERT_DIR.
+*/}}
+{{- define "openproject.backup.caVolume" -}}
+{{- if .Values.egress.tls.rootCA.fileName -}}
+- name: ca-pemstore
+  configMap:
+    name: {{ .Values.egress.tls.rootCA.configMap | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "openproject.backup.caVolumeMount" -}}
+{{- if .Values.egress.tls.rootCA.fileName -}}
+- name: ca-pemstore
+  mountPath: /etc/ssl/certs/custom-ca.pem
+  subPath: {{ .Values.egress.tls.rootCA.fileName }}
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{- define "openproject.backup.caEnv" -}}
+{{- if .Values.egress.tls.rootCA.fileName -}}
+- name: SSL_CERT_FILE
+  value: "/etc/ssl/certs/custom-ca.pem"
+{{- if .Values.egress.tls.rootCA.replaceSystemStore }}
+- name: SSL_CERT_DIR
+  value: "/nonexistent"
+{{- end }}
 {{- end }}
 {{- end }}
 

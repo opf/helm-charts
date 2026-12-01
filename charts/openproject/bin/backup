@@ -125,6 +125,7 @@ fi
 # password as the CronJob, and forwards it to localhost. The repository is connected read-only.
 run_ui() {
   local pod image password_env pull_secrets ui_password port_forward_pid pod_security container_security
+  local ca_config_map ca_file ca_volume="" ca_mount="" ca_env="" var value
   pod="$RELEASE-backup-ui-$(date -u +%Y%m%d-%H%M%S)"
   image="$(k get cronjob "$CRONJOB" -o jsonpath="$container_spec.image}")"
   # Same security contexts as the backup jobs, so the pod is admitted wherever they are.
@@ -139,6 +140,21 @@ run_ui() {
         - name: KOPIA_PASSWORD
           valueFrom:
             secretKeyRef: $password_env"
+  fi
+
+  # The custom root CA (egress.tls.rootCA), if the CronJob mounts one.
+  ca_config_map="$(k get cronjob "$CRONJOB" -o jsonpath='{.spec.jobTemplate.spec.template.spec.volumes[?(@.name=="ca-pemstore")].configMap.name}')"
+  ca_file="$(k get cronjob "$CRONJOB" -o jsonpath="$container_spec.volumeMounts[?(@.name==\"ca-pemstore\")].subPath}")"
+  if [ -n "$ca_config_map" ] && [ -n "$ca_file" ]; then
+    ca_volume="
+    - {name: ca-pemstore, configMap: {name: \"$ca_config_map\"}}"
+    ca_mount="
+        - {name: ca-pemstore, mountPath: /etc/ssl/certs/custom-ca.pem, subPath: \"$ca_file\", readOnly: true}"
+    for var in SSL_CERT_FILE SSL_CERT_DIR; do
+      value="$(k get cronjob "$CRONJOB" -o jsonpath="$container_spec.env[?(@.name==\"$var\")].value}")"
+      [ -z "$value" ] || ca_env="$ca_env
+        - {name: $var, value: \"$value\"}"
+    done
   fi
 
   cleanup_ui() {
@@ -166,13 +182,13 @@ spec:
   securityContext: ${pod_security:-{\}}
   volumes:
     - name: tmp
-      emptyDir: {}
+      emptyDir: {}$ca_volume
   containers:
     - name: kopia
       image: $image
       securityContext: ${container_security:-{\}}
       volumeMounts:
-        - {name: tmp, mountPath: /tmp}
+        - {name: tmp, mountPath: /tmp}$ca_mount
       command: ["bash", "-ec"]
       args:
         - |
@@ -194,7 +210,7 @@ spec:
         - name: KOPIA_LOG_DIR
           value: /tmp/kopia/logs
         - name: UI_PASSWORD
-          value: "$ui_password"$password_env
+          value: "$ui_password"$password_env$ca_env
       ports:
         - containerPort: 51515
       readinessProbe:
@@ -336,7 +352,9 @@ forward_cluster_endpoint() {
 [ -n "$ENDPOINT_OVERRIDE" ] || forward_cluster_endpoint
 
 REPO_OPTS=(--endpoint "$(echo "$ENDPOINT" | sed -E 's/^https?:\/\///')" --bucket "$BUCKET"
-           --access-key "$ACCESS_KEY_ID" --secret-access-key "$SECRET_ACCESS_KEY" "${TLS_VERIFY_OPTS[@]}")
+           --access-key "$ACCESS_KEY_ID" --secret-access-key "$SECRET_ACCESS_KEY")
+# Appended separately: expanding an empty array fails under `set -u` in Bash < 4.4 (e.g. macOS).
+[ "${#TLS_VERIFY_OPTS[@]}" -eq 0 ] || REPO_OPTS+=("${TLS_VERIFY_OPTS[@]}")
 [ -z "$REGION" ] || REPO_OPTS+=(--region "$REGION")
 case "$ENDPOINT" in http://*) REPO_OPTS+=(--disable-tls) ;; esac
 

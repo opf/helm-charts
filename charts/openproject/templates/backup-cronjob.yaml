@@ -59,6 +59,7 @@ spec:
                 name: {{ include "common.names.fullname" . }}-backup-scripts
                 defaultMode: 0755
             {{- include "openproject.backup.cacheVolume" (dict "component" "backup" "context" $) | nindent 12 }}
+            {{- include "openproject.backup.caVolume" . | nindent 12 }}
             - name: tmp
               emptyDir: {}
             # Database dump, written by the db-dump init container and snapshotted by the backup container.
@@ -80,9 +81,13 @@ spec:
               imagePullPolicy: {{ .Values.backup.image.imagePullPolicy }}
               command: ["mkdir", "-p", {{ list "/assets" $attachmentsSubPath "attachment" | compact | join "/" | quote }}, {{ list "/assets" $attachmentsSubPath "custom_style" | compact | join "/" | quote }}]
               {{- include "openproject.containerSecurityContext" . | nindent 14 }}
+              {{- with include "openproject.backup.caEnv" . }}
+              env: {{- . | nindent 16 }}
+              {{- end }}
               volumeMounts:
                 - name: data
                   mountPath: /assets
+                {{- include "openproject.backup.caVolumeMount" . | nindent 16 }}
             {{- end }}
             - name: db-dump
               image: {{ include "openproject.backup.dbDumpImage" . }}
@@ -96,6 +101,7 @@ spec:
                       name: {{ include "common.names.fullname" . }}-core
                       key: DATABASE_URL
                 {{- include "openproject.backup.pgPasswordEnv" . | nindent 16 }}
+                {{- include "openproject.backup.caEnv" . | nindent 16 }}
               resources:
                 {{- toYaml .Values.backup.resources | nindent 16 }}
               volumeMounts:
@@ -103,6 +109,7 @@ spec:
                   mountPath: /scripts
                 - name: db-dump
                   mountPath: /backup/db
+                {{- include "openproject.backup.caVolumeMount" . | nindent 16 }}
           containers:
             - name: backup
               image: {{ include "openproject.backup.image" . }}
@@ -133,6 +140,7 @@ spec:
                 {{- end }}
               env:
                 {{- include "openproject.backup.kopiaPasswordEnv" . | nindent 16 }}
+                {{- include "openproject.backup.caEnv" . | nindent 16 }}
                 {{- if and $fuse .Values.rustfs.bundled }}
                 # The bundled RustFS: its endpoint in the -s3 secret is the public ingress (for browsers),
                 # use the in-cluster service instead, and its own credentials.
@@ -158,6 +166,7 @@ spec:
                   mountPath: /mnt/cache
                 - name: tmp
                   mountPath: /tmp
+                {{- include "openproject.backup.caVolumeMount" . | nindent 16 }}
                 - name: db-dump
                   mountPath: /mnt/backup/openproject.sql
                   subPath: openproject.sql
