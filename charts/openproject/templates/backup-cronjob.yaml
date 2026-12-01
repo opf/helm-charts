@@ -58,7 +58,7 @@ spec:
               configMap:
                 name: {{ include "common.names.fullname" . }}-backup-scripts
                 defaultMode: 0755
-            {{- include "openproject.backup.cacheVolume" . | nindent 12 }}
+            {{- include "openproject.backup.cacheVolume" (dict "component" "backup" "context" $) | nindent 12 }}
             - name: tmp
               emptyDir: {}
             # Database dump, written by the db-dump init container and snapshotted by the backup container.

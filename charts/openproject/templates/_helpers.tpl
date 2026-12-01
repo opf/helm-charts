@@ -482,8 +482,23 @@ Taken from backup.attachmentsStoragePath, else environment.OPENPROJECT_ATTACHMEN
 {{- end }}
 
 {{/*
-Returns the kopia cache volume for backup pods: the shared cache PVC or, if
+Returns the components (backup CronJobs) which get a kopia cache of their own.
+Each has its own cache PVC, as the jobs may run as different users (the backup as root
+when it mounts S3 attachments via FUSE) and a ReadWriteOnce volume cannot be shared
+between pods on different nodes anyway.
+*/}}
+{{- define "openproject.backup.cacheComponents" -}}
+{{- $components := list "backup" "backup-verification" -}}
+{{- if .Values.backup.replica.enabled -}}
+{{- $components = append $components "backup-replica" -}}
+{{- end -}}
+{{- join " " $components -}}
+{{- end }}
+
+{{/*
+Returns the kopia cache volume for a backup pod: the component's cache PVC or, if
 backup.cache.persistent is false, an emptyDir.
+Usage: include "openproject.backup.cacheVolume" (dict "component" "backup" "context" $)
 */}}
 {{- define "openproject.backup.cacheVolume" -}}
 - name: backup-cache

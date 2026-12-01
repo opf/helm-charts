@@ -44,7 +44,7 @@ spec:
               configMap:
                 name: {{ include "common.names.fullname" . }}-backup-scripts
                 defaultMode: 0755
-            {{- include "openproject.backup.cacheVolume" . | nindent 12 }}
+            {{- include "openproject.backup.cacheVolume" (dict "component" "backup-replica" "context" $) | nindent 12 }}
             - name: tmp
               emptyDir: {}
           containers:

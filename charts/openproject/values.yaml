@@ -585,10 +585,12 @@ backup:
   #
   serviceAccountName: ""
 
-  ## Kopia cache PVC — keeps already-uploaded content to speed up subsequent backups.
+  ## Kopia cache PVCs — keep already-uploaded content to speed up subsequent backups.
+  ## Each backup job (backup, verification and, if enabled, replication) gets its own PVC
+  ## of this size: <fullname>-backup-cache, -backup-verification-cache, -backup-replica-cache.
   #
   cache:
-    ## Set to false to use an emptyDir instead of a PVC (cache is rebuilt on every run).
+    ## Set to false to use emptyDirs instead of PVCs (the cache is rebuilt on every run).
     persistent: true
     size: "10Gi"
     storageClassName: ""
