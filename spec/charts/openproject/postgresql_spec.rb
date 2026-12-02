@@ -49,8 +49,23 @@ describe 'bundled PostgreSQL' do
     expect(services.count(database)).to eq(1)
   end
 
-  context 'with resource presets disabled' do
-    let(:values) { { 'postgresql' => { 'resourcesPreset' => 'none' } } }
+  it 'sets explicit resources with a memory limit covering /dev/shm and no CPU limit' do
+    expect(container['resources']).to eq(
+      'requests' => { 'memory' => '1Gi', 'cpu' => '250m' },
+      'limits' => { 'memory' => '2Gi' }
+    )
+  end
+
+  context 'with a resource preset instead of explicit resources' do
+    let(:values) { { 'postgresql' => { 'resources' => nil, 'resourcesPreset' => 'medium' } } }
+
+    it 'uses the preset' do
+      expect(container.dig('resources', 'limits', 'memory')).to eq('1536Mi')
+    end
+  end
+
+  context 'with resources and presets disabled' do
+    let(:values) { { 'postgresql' => { 'resources' => nil, 'resourcesPreset' => 'none' } } }
 
     it 'renders without resource requirements' do
       expect(template.exit_code).to eq(0)

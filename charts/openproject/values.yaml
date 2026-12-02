@@ -1253,10 +1253,18 @@ postgresql:
   containerSecurityContext:
     runAsUser: 999
     runAsGroup: 999
-  ## The small preset is for testing (512Mi requested, 768Mi limit). For production,
-  ## set requests and limits for your workload, including /dev/shm in the memory budget.
-  resources: {}
-  resourcesPreset: small
+  ## Container resources. The memory limit must cover shared_buffers, per-connection memory and
+  ## the /dev/shm volume (shmVolume.sizeLimit). Raise them together for larger installations.
+  ## No CPU limit by default, as throttling the database slows down every request.
+  ## Set to null to use resourcesPreset instead.
+  resources:
+    requests:
+      memory: "1Gi"
+      cpu: "250m"
+    limits:
+      memory: "2Gi"
+  ## Set container resources according to one common preset (allowed values: none, nano, micro, small, medium, large, xlarge, 2xlarge). This is ignored if resources is set (resources is recommended for production).
+  resourcesPreset: ~
   nodeSelector: {}
   affinity: {}
   tolerations: []
