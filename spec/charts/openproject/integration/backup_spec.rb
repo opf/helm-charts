@@ -271,9 +271,9 @@ describe 'backups', :integration do
       end
 
       def write_markers(token)
-        pg_password = kube.secret_value("#{@release}-postgresql", 'password')
+        pg_password = kube.secret_value("#{@release}-database-auto-generated", 'password')
         kube.exec(
-          "#{@release}-postgresql-0", 'env', "PGPASSWORD=#{pg_password}",
+          "#{@release}-database-0", 'env', "PGPASSWORD=#{pg_password}",
           'psql', '-h', '127.0.0.1', '-U', 'openproject', '-d', 'openproject', '-v', 'ON_ERROR_STOP=1', '-q', '-c',
           "CREATE TABLE IF NOT EXISTS backup_test_marker (token text); " \
           "TRUNCATE backup_test_marker; INSERT INTO backup_test_marker VALUES ('#{token}');"
