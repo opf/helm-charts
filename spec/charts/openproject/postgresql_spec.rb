@@ -146,9 +146,29 @@ describe 'bundled PostgreSQL' do
       ingress = template['NetworkPolicy/optest-openproject-database'].dig('spec', 'ingress', 0)
       expect(ingress['ports']).to eq([{ 'port' => 5433, 'protocol' => 'TCP' }])
       expect(ingress.dig('from', 0, 'podSelector', 'matchExpressions', 0, 'values')).to contain_exactly('web', 'cron', 'seeder', 'worker-default', 'worker-mail')
+      expect(ingress['from'].size).to eq(1)
       %w[web worker-default worker-mail cron seeder].each do |process|
         rules = template["NetworkPolicy/optest-openproject-#{process}"].dig('spec', 'egress')
         expect(rules).to include(hash_including('ports' => [{ 'port' => 5433, 'protocol' => 'TCP' }]))
+      end
+    end
+
+    context 'with backups enabled' do
+      let(:values) do
+        super().merge('backup' => {
+                        'enabled' => true,
+                        's3' => { 'endpoint' => 'backup-s3:9000', 'bucket' => 'backup',
+                                  'auth' => { 'accessKeyId' => 'access', 'secretAccessKey' => 'secret' } }
+                      })
+      end
+
+      it 'allows the backup pods, which dump the database, to reach it' do
+        backup_labels = template.template_labels('CronJob/optest-openproject-backup')
+        ingress = template['NetworkPolicy/optest-openproject-database'].dig('spec', 'ingress', 0)
+        backup_peer = ingress['from'].find { |peer| peer.dig('podSelector', 'matchLabels', 'app.kubernetes.io/component') == 'backup' }
+
+        expect(backup_peer).not_to be_nil
+        expect(backup_labels).to include(backup_peer.dig('podSelector', 'matchLabels'))
       end
     end
   end

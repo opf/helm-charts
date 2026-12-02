@@ -28,6 +28,13 @@ spec:
                   {{- range $name, $_ := .Values.workers }}
                   - {{ printf "worker-%s" $name | quote }}
                   {{- end }}
+        {{- if .Values.backup.enabled }}
+        # The backup's db-dump init container runs pg_dump against the database.
+        - podSelector:
+            matchLabels:
+              {{- include "common.labels.matchLabels" . | nindent 14 }}
+              app.kubernetes.io/component: backup
+        {{- end }}
       ports:
         - port: {{ .Values.postgresql.service.port }}
           protocol: TCP
