@@ -25,11 +25,15 @@ describe 'backup database dump image' do
     }
   end
 
-  def db_dump_image
+  def db_dump_container
     template.spec('CronJob/optest-openproject-backup')
             .dig('jobTemplate', 'spec', 'template', 'spec', 'initContainers')
-            .find { |container| container['name'] == 'db-dump' }['image']
+            .find { |container| container['name'] == 'db-dump' }
   end
+
+  def db_dump_image = db_dump_container['image']
+
+  def db_dump_pgpassword = db_dump_container['env'].find { |env| env['name'] == 'PGPASSWORD' }
 
   context 'with the bundled PostgreSQL' do
     let(:values) { base_values }
@@ -39,6 +43,11 @@ describe 'backup database dump image' do
                   .dig('postgresql', 'image', 'tag').to_s[/\A\d+/]
 
       expect(db_dump_image).to eq("docker.io/postgres:#{major}-alpine")
+    end
+
+    it 'reads the database password from the bundled database secret, like the OpenProject containers' do
+      expect(db_dump_pgpassword['valueFrom'])
+        .to eq('secretKeyRef' => { 'name' => 'optest-openproject-database-auto-generated', 'key' => 'password' })
     end
 
     context 'with another PostgreSQL image' do
@@ -72,6 +81,10 @@ describe 'backup database dump image' do
 
       it 'uses it' do
         expect(db_dump_image).to eq('docker.io/postgres:17-alpine')
+      end
+
+      it 'passes the external database password' do
+        expect(db_dump_pgpassword['value']).to eq('secret')
       end
     end
   end

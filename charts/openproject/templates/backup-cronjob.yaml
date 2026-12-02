@@ -100,7 +100,7 @@ spec:
                     secretKeyRef:
                       name: {{ include "common.names.fullname" . }}-core
                       key: DATABASE_URL
-                {{- include "openproject.backup.pgPasswordEnv" . | nindent 16 }}
+                {{- include "openproject.postgresql.passwordEnv" (dict "name" "PGPASSWORD" "context" $) | nindent 16 }}
                 {{- include "openproject.backup.caEnv" . | nindent 16 }}
               resources:
                 {{- toYaml .Values.backup.resources | nindent 16 }}

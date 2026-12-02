@@ -283,22 +283,7 @@ Returns the internal (cluster-only) hostname of the bundled RustFS instance's S3
 {{- end }}
 {{/* PGPASSWORD too: DATABASE_URL carries no password, but docker/prod/migrate probes the DB with psql. */}}
 {{- range $envName := list "OPENPROJECT_DB_PASSWORD" "PGPASSWORD" }}
-{{- if $.Values.postgresql.bundled }}
-- name: {{ $envName }}
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "openproject.postgresql.secretName" $ }}
-      key: {{ $.Values.postgresql.auth.secretKeys.userPasswordKey }}
-{{- else if $.Values.postgresql.auth.existingSecret }}
-- name: {{ $envName }}
-  valueFrom:
-    secretKeyRef:
-      name: {{ $.Values.postgresql.auth.existingSecret }}
-      key: {{ $.Values.postgresql.auth.secretKeys.userPasswordKey }}
-{{- else }}
-- name: {{ $envName }}
-  value: {{ required "External PostgreSQL requires postgresql.auth.existingSecret or postgresql.auth.password" $.Values.postgresql.auth.password | quote }}
-{{- end }}
+{{ include "openproject.postgresql.passwordEnv" (dict "name" $envName "context" $) }}
 {{- end }}
 {{- if .Values.openproject.realtime_collaboration.enabled }}
 # External backend: we are using an external hocuspocus backend with an existing secret containing the password
@@ -543,25 +528,27 @@ kopia and rclone (Go) as well as curl honor SSL_CERT_FILE and SSL_CERT_DIR.
 {{- end }}
 
 {{/*
-Returns the PGPASSWORD env entry sourcing the database password for pg_dump in the db-dump init container.
-Mirrors the OPENPROJECT_DB_PASSWORD logic from openproject.env.
+Returns an env entry named .name with the application database password: from the bundled database's
+secret, from postgresql.auth.existingSecret, or from postgresql.auth.password for an external database.
+Shared by the OpenProject containers and the backup db-dump init container.
 */}}
-{{- define "openproject.backup.pgPasswordEnv" -}}
-{{- if .Values.postgresql.auth.existingSecret }}
-- name: PGPASSWORD
+{{- define "openproject.postgresql.passwordEnv" -}}
+{{- $ := .context -}}
+{{- if $.Values.postgresql.bundled }}
+- name: {{ .name }}
   valueFrom:
     secretKeyRef:
-      name: {{ .Values.postgresql.auth.existingSecret }}
-      key: {{ .Values.postgresql.auth.secretKeys.userPasswordKey }}
-{{- else if .Values.postgresql.auth.password }}
-- name: PGPASSWORD
-  value: {{ .Values.postgresql.auth.password }}
+      name: {{ include "openproject.postgresql.secretName" $ }}
+      key: {{ $.Values.postgresql.auth.secretKeys.userPasswordKey }}
+{{- else if $.Values.postgresql.auth.existingSecret }}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $.Values.postgresql.auth.existingSecret }}
+      key: {{ $.Values.postgresql.auth.secretKeys.userPasswordKey }}
 {{- else }}
-- name: PGPASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "common.names.dependency.fullname" (dict "chartName" "postgresql" "chartValues" .Values.postgresql "context" $) }}
-      key: {{ .Values.postgresql.auth.secretKeys.userPasswordKey }}
+- name: {{ .name }}
+  value: {{ required "External PostgreSQL requires postgresql.auth.existingSecret or postgresql.auth.password" $.Values.postgresql.auth.password | quote }}
 {{- end }}
 {{- end }}
 
