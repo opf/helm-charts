@@ -1,5 +1,11 @@
 # openproject
 
+## 15.0.1
+
+### Patch Changes
+
+- ff65260: Upgrade OpenProject core version to 18.0.1 (patch update)
+
 ## 15.0.0
 
 ### Major Changes
