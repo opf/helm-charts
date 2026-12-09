@@ -945,6 +945,12 @@ openproject:
 persistence:
   enabled: true
 
+  ## Use an existing PVC instead of letting the chart create one. The web, worker, cron,
+  ## seeder and backup pods mount it, and accessModes, annotations, size and
+  ## storageClassName below are ignored. Leave empty to have the chart create the PVC.
+  #
+  existingClaim: ""
+
   ## Define the volume access modes:
   ##
   ## "ReadWriteOnce" => The volume can be mounted as read-write by a single node. ReadWriteOnce access mode still can
