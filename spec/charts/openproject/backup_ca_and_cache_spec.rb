@@ -31,6 +31,10 @@ describe 'backup custom CA and cache volumes' do
     template.spec("CronJob/optest-openproject-#{cronjob}").dig('jobTemplate', 'spec', 'template', 'spec')
   end
 
+  def bind_pod_spec
+    template.spec('Job/optest-openproject-backup-cache-bind-1').dig('template', 'spec')
+  end
+
   def all_containers(cronjob)
     pod_spec(cronjob).values_at('initContainers', 'containers').compact.flatten
   end
@@ -114,6 +118,63 @@ describe 'backup custom CA and cache volumes' do
         expect(template.keys).to include('PersistentVolumeClaim/optest-openproject-backup-cache',
                                          'PersistentVolumeClaim/optest-openproject-backup-verification-cache')
       end
+
+      it 'binds only the rendered cache PVCs' do
+        claims = bind_pod_spec['volumes'].filter_map { |v| v.dig('persistentVolumeClaim', 'claimName') }
+        expect(claims).to contain_exactly('optest-openproject-backup-cache',
+                                          'optest-openproject-backup-verification-cache',
+                                          'optest-openproject')
+      end
+    end
+
+    # With a WaitForFirstConsumer StorageClass the cache PVCs stay Pending until a pod mounts
+    # them, which would make `helm upgrade --wait` time out until the CronJobs first run.
+    describe 'bind job' do
+      def bind_claims
+        bind_pod_spec['volumes'].to_h { |v| [v.dig('persistentVolumeClaim', 'claimName'), v.dig('persistentVolumeClaim', 'readOnly')] }
+      end
+
+      it 'is a regular Job (not a hook), so it runs before Helm waits for the PVCs', :aggregate_failures do
+        expect(template['Job/optest-openproject-backup-cache-bind-1']['metadata'].fetch('annotations', {}))
+          .not_to have_key('helm.sh/hook')
+      end
+
+      it 'mounts all cache PVCs and, to provision them next to it, the assets PVC read-only' do
+        expect(bind_claims).to eq(
+          'optest-openproject-backup-cache' => nil,
+          'optest-openproject-backup-verification-cache' => nil,
+          'optest-openproject-backup-replica-cache' => nil,
+          'optest-openproject' => true
+        )
+        mounts = bind_pod_spec['containers'].first['volumeMounts'].map { |m| m['name'] }
+        expect(mounts).to match_array(bind_pod_spec['volumes'].map { |v| v['name'] })
+      end
+
+      context 'with attachments in S3 mounted via FUSE' do
+        let(:values) do
+          backup_values.merge('s3' => { 'enabled' => true, 'bucketName' => 'op',
+                                        'auth' => { 'accessKeyId' => 'a', 'secretAccessKey' => 'b' } })
+        end
+
+        it 'mounts only the cache PVCs' do
+          expect(bind_claims.keys).to contain_exactly('optest-openproject-backup-cache',
+                                                      'optest-openproject-backup-verification-cache',
+                                                      'optest-openproject-backup-replica-cache')
+        end
+      end
+
+      context 'with attachments in S3 provided as a volume' do
+        let(:values) do
+          backup_values.merge('s3' => { 'enabled' => true, 'bucketName' => 'op',
+                                        'auth' => { 'accessKeyId' => 'a', 'secretAccessKey' => 'b' } })
+                       .deep_merge('backup' => { 's3Attachments' => { 'existingClaim' => 'op-bucket' } })
+        end
+
+        it 'mounts that volume read-only' do
+          expect(bind_claims).to include('op-bucket' => true)
+          expect(bind_claims.keys).not_to include('optest-openproject')
+        end
+      end
     end
 
     context 'when the cache is not persistent' do
@@ -126,6 +187,7 @@ describe 'backup custom CA and cache volumes' do
           expect(cache_volume(cronjob)).to eq('name' => 'backup-cache', 'emptyDir' => {})
         end
         expect(template.keys.grep(/PersistentVolumeClaim\/.*cache/)).to be_empty
+        expect(template.keys.grep(/backup-cache-bind/)).to be_empty
       end
     end
   end
