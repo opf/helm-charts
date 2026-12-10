@@ -595,6 +595,11 @@ backup:
     size: "10Gi"
     storageClassName: ""
     annotations: {}
+    ## Each cache PVC is mounted once by a short-lived Job, so that it is bound right away
+    ## (see templates/backup-cache-bind-job.yaml). Annotations for these Jobs, e.g. to run
+    ## them as Argo CD hooks.
+    bindJob:
+      annotations: {}
 
   ## Container resources for all backup jobs.
   #
@@ -944,6 +949,12 @@ openproject:
 #
 persistence:
   enabled: true
+
+  ## Use an existing PVC instead of letting the chart create one. The web, worker, cron,
+  ## seeder and backup pods mount it, and accessModes, annotations, size and
+  ## storageClassName below are ignored. Leave empty to have the chart create the PVC.
+  #
+  existingClaim: ""
 
   ## Define the volume access modes:
   ##

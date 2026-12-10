@@ -2,16 +2,14 @@
 {{- include "openproject.backup.checkPodSecurity" . }}
 {{- $fuse := include "openproject.backup.fuse" . }}
 {{- /* The volume to back up attachments from, unless the backup mounts the S3 bucket itself (FUSE). */}}
-{{- $attachmentsClaim := "" }}
+{{- $attachmentsClaim := include "openproject.backup.attachmentsClaim" . }}
 {{- $attachmentsSubPath := "" }}
+{{- if $attachmentsClaim }}
 {{- if include "openproject.backup.s3Attachments" . }}
-{{- if .Values.backup.s3Attachments.existingClaim }}
-{{- $attachmentsClaim = .Values.backup.s3Attachments.existingClaim }}
 {{- $attachmentsSubPath = include "openproject.backup.s3AttachmentsSubPath" . }}
-{{- end }}
-{{- else if .Values.persistence.enabled }}
-{{- $attachmentsClaim = .Values.persistence.existingClaim | default (include "common.names.fullname" .) }}
+{{- else }}
 {{- $attachmentsSubPath = include "openproject.backup.attachmentsSubPath" . }}
+{{- end }}
 {{- end }}
 ---
 apiVersion: batch/v1

@@ -31,6 +31,10 @@ describe 'backup custom CA and cache volumes' do
     template.spec("CronJob/optest-openproject-#{cronjob}").dig('jobTemplate', 'spec', 'template', 'spec')
   end
 
+  def bind_pod_spec(cronjob)
+    template.spec("Job/optest-openproject-#{cronjob}-cache-bind-1").dig('template', 'spec')
+  end
+
   def all_containers(cronjob)
     pod_spec(cronjob).values_at('initContainers', 'containers').compact.flatten
   end
@@ -114,6 +118,73 @@ describe 'backup custom CA and cache volumes' do
         expect(template.keys).to include('PersistentVolumeClaim/optest-openproject-backup-cache',
                                          'PersistentVolumeClaim/optest-openproject-backup-verification-cache')
       end
+
+      it 'renders no replica cache bind Job' do
+        expect(template.keys.grep(/cache-bind/)).to contain_exactly('Job/optest-openproject-backup-cache-bind-1',
+                                                                   'Job/optest-openproject-backup-verification-cache-bind-1')
+      end
+    end
+
+    describe 'bind jobs' do
+      def bind_claims(cronjob)
+        bind_pod_spec(cronjob)['volumes'].to_h { |v| [v.dig('persistentVolumeClaim', 'claimName'), v.dig('persistentVolumeClaim', 'readOnly')] }
+      end
+
+      it 'are regular Jobs (not hooks), so they run before Helm waits for the PVCs', :aggregate_failures do
+        cronjobs.each do |cronjob|
+          expect(template["Job/optest-openproject-#{cronjob}-cache-bind-1"]['metadata'].fetch('annotations', {}))
+            .not_to have_key('helm.sh/hook')
+        end
+      end
+
+      it 'mount the same volumes as their CronJob, the attachments read-only', :aggregate_failures do
+        expect(bind_claims('backup')).to eq('optest-openproject-backup-cache' => nil, 'optest-openproject' => true)
+        cronjobs.each do |cronjob|
+          cronjob_claims = pod_spec(cronjob)['volumes'].filter_map { |v| v.dig('persistentVolumeClaim', 'claimName') }
+          expect(bind_claims(cronjob).keys).to match_array(cronjob_claims)
+          mounts = bind_pod_spec(cronjob)['containers'].first['volumeMounts'].map { |m| m['name'] }
+          expect(mounts).to match_array(bind_pod_spec(cronjob)['volumes'].map { |v| v['name'] })
+        end
+      end
+
+      context 'with annotations' do
+        let(:values) do
+          backup_values.deep_merge('commonAnnotations' => { 'common' => 'yes' },
+                                   'backup' => { 'cache' => { 'bindJob' => { 'annotations' => {
+                                     'argocd.argoproj.io/hook' => 'Sync'
+                                   } } } })
+        end
+
+        it 'merges them with the common annotations', :aggregate_failures do
+          cronjobs.each do |cronjob|
+            expect(template["Job/optest-openproject-#{cronjob}-cache-bind-1"].dig('metadata', 'annotations'))
+              .to eq('argocd.argoproj.io/hook' => 'Sync', 'common' => 'yes')
+          end
+        end
+      end
+
+      context 'with attachments in S3 mounted via FUSE' do
+        let(:values) do
+          backup_values.merge('s3' => { 'enabled' => true, 'bucketName' => 'op',
+                                        'auth' => { 'accessKeyId' => 'a', 'secretAccessKey' => 'b' } })
+        end
+
+        it 'mount only the cache PVC' do
+          expect(bind_claims('backup')).to eq('optest-openproject-backup-cache' => nil)
+        end
+      end
+
+      context 'with attachments in S3 provided as a volume' do
+        let(:values) do
+          backup_values.merge('s3' => { 'enabled' => true, 'bucketName' => 'op',
+                                        'auth' => { 'accessKeyId' => 'a', 'secretAccessKey' => 'b' } })
+                       .deep_merge('backup' => { 's3Attachments' => { 'existingClaim' => 'op-bucket' } })
+        end
+
+        it 'mount that volume read-only' do
+          expect(bind_claims('backup')).to eq('optest-openproject-backup-cache' => nil, 'op-bucket' => true)
+        end
+      end
     end
 
     context 'when the cache is not persistent' do
@@ -126,6 +197,7 @@ describe 'backup custom CA and cache volumes' do
           expect(cache_volume(cronjob)).to eq('name' => 'backup-cache', 'emptyDir' => {})
         end
         expect(template.keys.grep(/PersistentVolumeClaim\/.*cache/)).to be_empty
+        expect(template.keys.grep(/cache-bind/)).to be_empty
       end
     end
   end

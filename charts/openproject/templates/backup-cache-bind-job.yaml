@@ -1,0 +1,75 @@
+{{- if and .Values.backup.enabled .Values.backup.cache.persistent }}
+{{- /*
+Mounts each kopia cache PVC once, right after it is created.
+
+With a StorageClass using `volumeBindingMode: WaitForFirstConsumer` (the default of most
+cloud providers and k3s' local-path) a PVC stays Pending until a pod uses it. The only
+consumers of the cache PVCs are the backup CronJobs, which do not run before their schedule,
+so `helm upgrade --wait` (and Terraform's helm_release, which waits by default) would time
+out waiting for the PVCs to become Bound.
+
+Each Job mounts the same volumes as its CronJob, so the cache is provisioned on a node/zone
+that CronJob can be scheduled to.
+*/}}
+{{- $attachmentsClaim := include "openproject.backup.attachmentsClaim" . }}
+{{- range $component := splitList " " (include "openproject.backup.cacheComponents" .) }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "common.names.fullname" $ }}-{{ $component }}-cache-bind-{{ $.Release.Revision }}
+  namespace: {{ include "common.names.namespace" $ | quote }}
+  labels: {{- include "common.labels.standard" ( dict "customLabels" $.Values.commonLabels "context" $ ) | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}-cache-bind
+  {{- if or $.Values.backup.cache.bindJob.annotations $.Values.commonAnnotations }}
+  {{- $annotations := include "common.tplvalues.merge" ( dict "values" ( list $.Values.backup.cache.bindJob.annotations $.Values.commonAnnotations ) "context" $ ) }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" $annotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  backoffLimit: 3
+  {{- if $.Values.cleanup.deletePodsOnSuccess }}
+  ttlSecondsAfterFinished: {{ $.Values.cleanup.deletePodsOnSuccessTimeout }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "common.labels.standard" ( dict "customLabels" $.Values.commonLabels "context" $ ) | nindent 8 }}
+        app.kubernetes.io/component: {{ $component }}-cache-bind
+    spec:
+      restartPolicy: OnFailure
+      {{- include "openproject.imagePullSecrets" $ | indent 6 }}
+      {{- with $.Values.tolerations }}
+      tolerations:
+        {{ toYaml . | nindent 8 | trim }}
+      {{- end }}
+      {{- with $.Values.nodeSelector }}
+      nodeSelector:
+        {{ toYaml . | nindent 8 | trim }}
+      {{- end }}
+      {{- include "openproject.backup.podSettings" $ | nindent 6 }}
+      volumes:
+        {{- include "openproject.backup.cacheVolume" (dict "component" $component "context" $) | nindent 8 }}
+        {{- if and $attachmentsClaim (eq $component "backup") }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $attachmentsClaim }}
+            readOnly: true
+        {{- end }}
+      containers:
+        - name: cache-bind
+          image: {{ include "openproject.backup.image" $ }}
+          imagePullPolicy: {{ $.Values.backup.image.imagePullPolicy }}
+          command: ["bash", "-c", "echo 'Backup cache volume is bound.'"]
+          {{- include "openproject.containerSecurityContext" $ | nindent 10 }}
+          resources:
+            {{- toYaml $.Values.backup.resources | nindent 12 }}
+          volumeMounts:
+            - name: backup-cache
+              mountPath: /mnt/cache
+            {{- if and $attachmentsClaim (eq $component "backup") }}
+            - name: data
+              mountPath: /mnt/data
+              readOnly: true
+            {{- end }}
+{{- end }}
+{{- end }}

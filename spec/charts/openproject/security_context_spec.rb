@@ -142,4 +142,40 @@ describe 'security context' do
 
     include_examples 'a Pod Security Standards "restricted"-compatible workload'
   end
+
+  context 'with backups and replication enabled' do
+    let(:template) do
+      HelmTemplate.new(
+        HelmTemplate.with_defaults(
+          <<~YAML
+            backup:
+              enabled: true
+              s3:
+                endpoint: backup-s3:9000
+                bucket: backup
+                auth: { accessKeyId: access, secretAccessKey: secret }
+              replica:
+                enabled: true
+                s3:
+                  endpoint: replica-s3:9000
+                  bucket: replica
+                  auth: { accessKeyId: access, secretAccessKey: secret }
+          YAML
+        )
+      )
+    end
+
+    it 'renders the backup CronJobs and the cache bind Jobs', :aggregate_failures do
+      expect(template.keys).to include(
+        'CronJob/optest-openproject-backup',
+        'CronJob/optest-openproject-backup-replica',
+        'CronJob/optest-openproject-backup-verification',
+        'Job/optest-openproject-backup-cache-bind-1',
+        'Job/optest-openproject-backup-replica-cache-bind-1',
+        'Job/optest-openproject-backup-verification-cache-bind-1'
+      )
+    end
+
+    include_examples 'a Pod Security Standards "restricted"-compatible workload'
+  end
 end

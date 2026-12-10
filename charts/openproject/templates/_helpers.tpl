@@ -467,6 +467,19 @@ Taken from backup.attachmentsStoragePath, else environment.OPENPROJECT_ATTACHMEN
 {{- end }}
 
 {{/*
+Returns the PVC the backup reads attachments from: the assets PVC or, with attachments in S3,
+the bucket provided as a volume (backup.s3Attachments.existingClaim). Empty if there is none,
+i.e. the backup mounts the S3 bucket itself via FUSE, or persistence is disabled.
+*/}}
+{{- define "openproject.backup.attachmentsClaim" -}}
+{{- if include "openproject.backup.s3Attachments" . -}}
+{{- .Values.backup.s3Attachments.existingClaim | default "" -}}
+{{- else if .Values.persistence.enabled -}}
+{{- .Values.persistence.existingClaim | default (include "common.names.fullname" .) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Returns the components (backup CronJobs) which get a kopia cache of their own.
 Each has its own cache PVC, as the jobs may run as different users (the backup as root
 when it mounts S3 attachments via FUSE) and a ReadWriteOnce volume cannot be shared
