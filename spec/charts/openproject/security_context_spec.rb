@@ -165,12 +165,14 @@ describe 'security context' do
       )
     end
 
-    it 'renders the backup CronJobs and the cache bind Job', :aggregate_failures do
+    it 'renders the backup CronJobs and the cache bind Jobs', :aggregate_failures do
       expect(template.keys).to include(
         'CronJob/optest-openproject-backup',
         'CronJob/optest-openproject-backup-replica',
         'CronJob/optest-openproject-backup-verification',
-        'Job/optest-openproject-backup-cache-bind-1'
+        'Job/optest-openproject-backup-cache-bind-1',
+        'Job/optest-openproject-backup-replica-cache-bind-1',
+        'Job/optest-openproject-backup-verification-cache-bind-1'
       )
     end
 
