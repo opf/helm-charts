@@ -22,17 +22,19 @@ describe 'backup attachments storage path' do
   let(:backup_container) { pod_spec['containers'].find { |c| c['name'] == 'backup' } }
   let(:prepare_container) { pod_spec['initContainers'].find { |c| c['name'] == 'prepare-assets' } }
 
-  def sub_path(mount_path)
-    backup_container['volumeMounts'].find { |m| m['mountPath'] == mount_path }&.dig('subPath')
-  end
+  let(:files_mount) { backup_container['volumeMounts'].find { |m| m['mountPath'] == '/mnt/backup/files' } }
 
   shared_examples 'backs up attachments from' do |relative_path|
-    it 'mounts attachment and custom_style from that path', :aggregate_failures do
-      expect(sub_path('/mnt/backup/attachment')).to eq([relative_path, 'attachment'].compact.join('/'))
-      expect(sub_path('/mnt/backup/custom_style')).to eq([relative_path, 'custom_style'].compact.join('/'))
-      expect(prepare_container['command']).to eq(
-        ['mkdir', '-p', *%w[attachment custom_style].map { |dir| ['/assets', relative_path, dir].compact.join('/') }]
-      )
+    it 'mounts that path, read-only', :aggregate_failures do
+      expect(files_mount).to include('name' => 'data', 'readOnly' => true)
+      expect(files_mount['subPath']).to eq(relative_path)
+      expect(backup_container['volumeMounts'].count { |m| m['name'] == 'data' }).to eq(1)
+
+      if relative_path
+        expect(prepare_container['command']).to eq(['mkdir', '-p', "/assets/#{relative_path}"])
+      else
+        expect(prepare_container).to be_nil
+      end
     end
   end
 
@@ -86,7 +88,7 @@ describe 'backup attachments storage path' do
 
     it 'ignores the local storage path and does not mount the assets volume', :aggregate_failures do
       expect(template.exit_code).to eq(0)
-      expect(sub_path('/mnt/backup/attachment')).to be_nil
+      expect(files_mount).to be_nil
       expect(pod_spec['initContainers'].map { |c| c['name'] }).to eq(['db-dump'])
     end
   end

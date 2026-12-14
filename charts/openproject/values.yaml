@@ -468,10 +468,12 @@ strategy:
 
 ## Backup configuration using kopia for encrypted, deduplicated and compressed backups.
 ##
-## Each snapshot has the same layout as OpenProject's own backups:
+## Each snapshot contains:
 ##   openproject.sql  plain SQL database dump (restore with psql)
-##   attachment/      all attachments
-##   custom_style/    custom logos, icons and fonts
+##   files/           attachments stored locally: the attachments directory on the assets PVC
+##   uploads/         attachments stored in S3: the backed up prefix of the bucket
+##                    (see backup.s3Attachments.path)
+## Either contains attachment/ (attachments) and custom_style/ (logos, icons and fonts).
 ##
 ## When attachments are stored locally (s3.enabled=false), the assets PVC is
 ## mounted read-only and snapshotted directly.
@@ -575,8 +577,12 @@ backup:
     ## does not need a privileged container. If empty, the backup mounts the bucket via
     ## rclone/FUSE in a privileged container instead.
     existingClaim: ""
-    ## Location of OpenProject's "uploads" directory within that volume. The default is right
-    ## if the volume is the root of the bucket. Use "" if the volume is the "uploads" prefix itself.
+    ## The part of the bucket to back up: a prefix relative to the root of the bucket or, with
+    ## existingClaim, a directory relative to the root of the volume. The default "uploads" is
+    ## where OpenProject stores attachments and custom styles if the bucket (volume) is used by
+    ## OpenProject alone. Use "" to back up the whole bucket (volume), e.g. if the volume is the
+    ## "uploads" prefix itself, or if several OpenProject instances share the bucket, each with
+    ## its own prefix.
     path: "uploads"
 
   ## Service account for the backup pods. Defaults to the namespace's default service account.
