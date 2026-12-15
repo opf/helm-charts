@@ -240,13 +240,17 @@ of the database and all attachments into an S3 bucket, and can replicate them to
 (`backup.replica`). See the `backup` section in [values.yaml](./values.yaml) for all options.
 The buckets must exist already; the chart does not create them.
 
-Each snapshot has the same layout as OpenProject's own backups:
+Each snapshot contains:
 
 ```
 openproject.sql   database dump (plain SQL)
-attachment/       attachments
-custom_style/     custom logos, icons and fonts
+files/            attachments stored on the assets volume
+uploads/          attachments stored in S3 (instead of files/)
 ```
+
+Either contains `attachment/` (attachments) and `custom_style/` (logos, icons and fonts). `files/` is the attachments
+directory on the assets volume. `uploads/` is the `uploads/` prefix of the S3 bucket, where OpenProject stores them. Set `backup.s3Attachments.path` to back up a different prefix, or `""` for the
+whole bucket, e.g. if several OpenProject instances share it, each under its own prefix.
 
 The database dump is taken with `pg_dump` from the `backup.dbDump.image` (`postgres`) image, whose major version
 should match the database server's. With the bundled PostgreSQL this happens automatically. **With an external
@@ -348,13 +352,13 @@ in its own namespace (here `kube-system`), not in OpenProject's.
    backup:
      s3Attachments:
        existingClaim: openproject-attachments
-       # Location of OpenProject's "uploads" directory within the volume. The default is right if the volume is
-       # the root of the bucket; use "" if it is the "uploads" prefix (volumeHandle: <bucket>/uploads).
+       # The directory within the volume to back up. The default is right if the volume is the root of the
+       # bucket; use "" if it is the "uploads" prefix (volumeHandle: <bucket>/uploads) or to back up the whole bucket.
        # path: uploads
    ```
 
-The backup mounts the claim read-only. It only creates the `uploads/attachment` and `uploads/custom_style` directories
-if they do not exist yet.
+The backup mounts the claim read-only. It only creates the `uploads` directory (`backup.s3Attachments.path`) if it does
+not exist yet.
 
 #### OpenShift: FUSE with a privileged service account
 
@@ -402,8 +406,8 @@ port automatically; use `--endpoint <host:port>` to connect to the S3 storage so
 connected read-only, so the helper cannot modify the backups.
 
 To restore the database, import `openproject.sql`, e.g. `psql "$DATABASE_URL" < openproject.sql`, and copy
-`attachment/` and `custom_style/` back to the attachments storage (the `files/` directory on the assets volume,
-or `uploads/` in the S3 bucket). Use a current `psql` of the same major version, ideally from the image the backup
+`files/` back to the assets volume, or the contents of `uploads/` back to the backed up prefix of the S3 bucket
+(`uploads/` by default). Use a current `psql` of the same major version, ideally from the image the backup
 uses (`backup.dbDump.image`): older patch releases fail on the `\restrict` lines current `pg_dump` versions write.
 
 ## Uninstalling the Chart

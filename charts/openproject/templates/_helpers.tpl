@@ -444,8 +444,8 @@ securityContext:
 {{- end }}
 
 {{/*
-Returns backup.s3Attachments.path, the location of OpenProject's "uploads" directory
-within the S3 attachments volume, as a relative path ("" for the root of the volume).
+Returns backup.s3Attachments.path, the part of the OpenProject S3 bucket (or of the volume
+providing it) to back up, as a relative path ("" for the whole bucket or volume).
 */}}
 {{- define "openproject.backup.s3AttachmentsSubPath" -}}
 {{- $path := .Values.backup.s3Attachments.path | default "" | clean | trimPrefix "/" -}}

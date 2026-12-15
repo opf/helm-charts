@@ -164,7 +164,7 @@ in with the credentials from the table above.
 
 #### Restoring the database
 
-A restored snapshot contains `openproject.sql`, `attachment/` and `custom_style/`. To check that the database dump
+A restored snapshot contains `openproject.sql` and `files/` (`uploads/` with attachments in S3), each with `attachment/` and `custom_style/`. To check that the database dump
 is complete, you can load it into a scratch database next to the real one:
 
 ```bash

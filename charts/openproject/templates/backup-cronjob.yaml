@@ -4,6 +4,8 @@
 {{- /* The volume to back up attachments from, unless the backup mounts the S3 bucket itself (FUSE). */}}
 {{- $attachmentsClaim := include "openproject.backup.attachmentsClaim" . }}
 {{- $attachmentsSubPath := "" }}
+{{- /* Where the attachments end up in the snapshot: uploads/ like OpenProject's S3 prefix, else files/ like the directory on the assets volume. */}}
+{{- $attachmentsDir := ternary "uploads" "files" (eq (include "openproject.backup.s3Attachments" .) "true") }}
 {{- if $attachmentsClaim }}
 {{- if include "openproject.backup.s3Attachments" . }}
 {{- $attachmentsSubPath = include "openproject.backup.s3AttachmentsSubPath" . }}
@@ -71,13 +73,13 @@ spec:
                 claimName: {{ $attachmentsClaim }}
             {{- end }}
           initContainers:
-            {{- if $attachmentsClaim }}
-            # The backup container mounts these directories via subPath. Make sure they exist and
-            # are owned by the OpenProject user, as kubelet would create missing ones owned by root.
+            {{- if and $attachmentsClaim $attachmentsSubPath }}
+            # The backup container mounts this directory via subPath. Make sure it exists and is
+            # owned by the OpenProject user, as kubelet would create a missing one owned by root.
             - name: prepare-assets
               image: {{ include "openproject.backup.image" . }}
               imagePullPolicy: {{ .Values.backup.image.imagePullPolicy }}
-              command: ["mkdir", "-p", {{ list "/assets" $attachmentsSubPath "attachment" | compact | join "/" | quote }}, {{ list "/assets" $attachmentsSubPath "custom_style" | compact | join "/" | quote }}]
+              command: ["mkdir", "-p", {{ printf "/assets/%s" $attachmentsSubPath | quote }}]
               {{- include "openproject.containerSecurityContext" . | nindent 14 }}
               {{- with include "openproject.backup.caEnv" . }}
               env: {{- . | nindent 16 }}
@@ -171,12 +173,10 @@ spec:
                   readOnly: true
                 {{- if $attachmentsClaim }}
                 - name: data
-                  mountPath: /mnt/backup/attachment
-                  subPath: {{ list $attachmentsSubPath "attachment" | compact | join "/" }}
-                  readOnly: true
-                - name: data
-                  mountPath: /mnt/backup/custom_style
-                  subPath: {{ list $attachmentsSubPath "custom_style" | compact | join "/" }}
+                  mountPath: /mnt/backup/{{ $attachmentsDir }}
+                  {{- if $attachmentsSubPath }}
+                  subPath: {{ $attachmentsSubPath | quote }}
+                  {{- end }}
                   readOnly: true
                 {{- end }}
 {{- end }}

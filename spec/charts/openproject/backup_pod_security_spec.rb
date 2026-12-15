@@ -79,6 +79,18 @@ describe 'backup pod security' do
       expect(backup_container['envFrom'].map { |e| e['secretRef']['name'] }).to include('optest-openproject-s3')
     end
 
+    it 'backs up the uploads prefix of the bucket' do
+      expect(secret_value('ATTACHMENTS_PATH')).to eq('uploads')
+    end
+
+    context 'with backup.s3Attachments.path set to ""' do
+      let(:values) { base_values.merge(s3_values).deep_merge('backup' => { 's3Attachments' => { 'path' => '' } }) }
+
+      it 'backs up the whole bucket' do
+        expect(secret_value('ATTACHMENTS_PATH')).to eq('')
+      end
+    end
+
     it 'keeps all other containers restricted', :aggregate_failures do
       (all_containers('backup') - [backup_container] + all_containers('backup-replica') + all_containers('backup-verification'))
         .each { |container| expect(container['securityContext']).to include('runAsNonRoot' => true) }
@@ -93,8 +105,8 @@ describe 'backup pod security' do
     it 'snapshots the uploads directory of the volume', :aggregate_failures do
       expect(secret_value('ATTACHMENTS_STORAGE')).to eq('local')
       expect(pod_spec('backup')['volumes']).to include('name' => 'data', 'persistentVolumeClaim' => { 'claimName' => 'op-bucket' })
-      mounts = backup_container['volumeMounts'].to_h { |m| [m['mountPath'], m['subPath']] }
-      expect(mounts).to include('/mnt/backup/attachment' => 'uploads/attachment', '/mnt/backup/custom_style' => 'uploads/custom_style')
+      mounts = backup_container['volumeMounts'].select { |m| m['name'] == 'data' }
+      expect(mounts).to eq([{ 'name' => 'data', 'mountPath' => '/mnt/backup/uploads', 'subPath' => 'uploads', 'readOnly' => true }])
       expect(backup_container['envFrom'].map { |e| e['secretRef']['name'] }).not_to include('optest-openproject-s3')
     end
 
@@ -104,8 +116,8 @@ describe 'backup pod security' do
       end
 
       it 'snapshots the root of the volume' do
-        mounts = backup_container['volumeMounts'].to_h { |m| [m['mountPath'], m['subPath']] }
-        expect(mounts).to include('/mnt/backup/attachment' => 'attachment', '/mnt/backup/custom_style' => 'custom_style')
+        mounts = backup_container['volumeMounts'].select { |m| m['name'] == 'data' }
+        expect(mounts).to eq([{ 'name' => 'data', 'mountPath' => '/mnt/backup/uploads', 'readOnly' => true }])
       end
     end
   end

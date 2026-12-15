@@ -1,10 +1,12 @@
 #!/bin/bash
-# Snapshots /mnt/backup, which mirrors the layout of OpenProject's own backups:
+# Snapshots /mnt/backup:
 #   /mnt/backup/openproject.sql  the database dump written by dump-db.sh
-#   /mnt/backup/attachment       attachments
-#   /mnt/backup/custom_style     custom logos, icons and fonts
-# The directories are subPath mounts of the assets PVC or, if attachments are stored
-# in S3, the respective prefixes of the OpenProject bucket mounted via rclone/fuse.
+#   /mnt/backup/files            attachments stored locally: the attachments storage directory
+#                                on the assets PVC (e.g. with attachment/ and custom_style/)
+#   /mnt/backup/uploads          attachments stored in S3: the OpenProject bucket, or the prefix
+#                                of it given in ATTACHMENTS_PATH ("uploads" by default)
+# Both are mounts: of the assets PVC, of the bucket provided as a volume, or of the bucket
+# mounted here via rclone/fuse.
 # It's below /mnt as AppArmor's fusermount3 profile (e.g. on Ubuntu nodes) only allows FUSE
 # mounts in a few places like /mnt.
 set -e
@@ -23,6 +25,8 @@ BACKUP_REGION="${BACKUP_REGION:-}"
 # "s3": mount the OpenProject S3 bucket via rclone/fuse then snapshot it
 # "local": snapshot the assets PVC directly
 ATTACHMENTS_STORAGE="${ATTACHMENTS_STORAGE:-local}"
+# The prefix of the OpenProject S3 bucket to back up ("" for the whole bucket).
+ATTACHMENTS_PATH="${ATTACHMENTS_PATH:-}"
 
 BACKUP_ENDPOINT_HOST="$(echo "$BACKUP_ENDPOINT" | sed -E 's/^https?:\/\///')"
 REPO_OPTS="--endpoint $BACKUP_ENDPOINT_HOST --bucket $BACKUP_BUCKET --access-key $BACKUP_ACCESS_KEY_ID --secret-access-key $BACKUP_SECRET_ACCESS_KEY"
@@ -83,25 +87,20 @@ if [ "$ATTACHMENTS_STORAGE" = "s3" ]; then
   rclone config create remote-files s3 "${rclone_opts[@]}"
 
   # Run in the background rather than with --daemon, which discards the mount's errors, so
-  # they end up in the container log. The mounts go away together with the container.
-  declare -A mount_pids
-  for dir in attachment custom_style; do
-    mkdir -p "/mnt/backup/$dir"
-    rclone mount --read-only "remote-files:/$OPENPROJECT_FOG_DIRECTORY/uploads/$dir" "/mnt/backup/$dir" &
-    mount_pids[$dir]=$!
-  done
+  # they end up in the container log. The mount goes away together with the container.
+  mkdir -p /mnt/backup/uploads
+  rclone mount --read-only "remote-files:/$OPENPROJECT_FOG_DIRECTORY${ATTACHMENTS_PATH:+/$ATTACHMENTS_PATH}" /mnt/backup/uploads &
+  mount_pid=$!
 
-  for dir in attachment custom_style; do
-    for _ in $(seq 1 30); do
-      mountpoint -q "/mnt/backup/$dir" && break
-      kill -0 "${mount_pids[$dir]}" 2> /dev/null || break
-      sleep 1
-    done
-    if ! mountpoint -q "/mnt/backup/$dir"; then
-      echo "Failed to mount $dir from the attachments bucket."
-      exit 1
-    fi
+  for _ in $(seq 1 30); do
+    mountpoint -q /mnt/backup/uploads && break
+    kill -0 "$mount_pid" 2> /dev/null || break
+    sleep 1
   done
+  if ! mountpoint -q /mnt/backup/uploads; then
+    echo "Failed to mount the attachments bucket."
+    exit 1
+  fi
 fi
 
 kopia cache set \

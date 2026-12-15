@@ -84,6 +84,8 @@ describe 'backups', :integration do
       def kube = @kube
       def toolbox = 'pod/toolbox'
       def token = @token
+      # Where the attachments are in a snapshot: like the S3 prefix or the directory on the assets volume.
+      def attachments_dir = @s3 ? 'uploads' : 'files'
 
       # rclone remote names for the S3 services, as configured in the toolbox pod.
       def remote(service)
@@ -467,15 +469,15 @@ describe 'backups', :integration do
             expect(@snapshot_count).to eq(2)
           end
 
-          it 'has the same layout as OpenProject backups' do
-            expect(Dir.children(restored)).to match_array(%w[openproject.sql attachment custom_style])
+          it 'contains the database dump and the attachments storage' do
+            expect(Dir.children(restored)).to match_array(['openproject.sql', attachments_dir])
           end
 
           it 'restores the latest attachments and custom styles', :aggregate_failures do
             %w[attachment custom_style].each do |dir|
-              expect(File.read(File.join(restored, dir, 'backup-test/marker.txt')).strip).to eq(token)
+              expect(File.read(File.join(restored, attachments_dir, dir, 'backup-test/marker.txt')).strip).to eq(token)
             end
-            expect(Dir.glob(File.join(restored, 'attachment/file/*/*'))).not_to be_empty
+            expect(Dir.glob(File.join(restored, attachments_dir, 'attachment/file/*/*'))).not_to be_empty
           end
 
           it 'restores a complete database dump with the latest data', :aggregate_failures do
