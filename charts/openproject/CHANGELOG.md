@@ -1,5 +1,11 @@
 # openproject
 
+## 15.0.5
+
+### Patch Changes
+
+- 7ea6194: Upgrade OpenProject core version to 18.0.3 (patch update)
+
 ## 15.0.4
 
 ### Patch Changes
