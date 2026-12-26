@@ -8,7 +8,17 @@ describe 'extraVolumes and extraVolumeMounts configuration' do
     {
       'Deployment/optest-openproject-web' => 'openproject',
       'Deployment/optest-openproject-worker-default' => 'openproject',
+      'Deployment/optest-openproject-cron' => 'cron',
       /optest-openproject-seeder/ => 'seeder'
+    }
+  }
+
+  let(:init_definitions) {
+    {
+      'Deployment/optest-openproject-web' => ['wait-for-db'],
+      'Deployment/optest-openproject-worker-default' => ['wait-for-db'],
+      'Deployment/optest-openproject-cron' => ['wait-for-db'],
+      /optest-openproject-seeder/ => ['check-db-ready', 'migrate']
     }
   }
 
@@ -42,6 +52,13 @@ describe 'extraVolumes and extraVolumeMounts configuration' do
         mount = container.dig('volumeMounts').detect { |mount| mount["name"] == "trusted-cert-secret-volume" }
         expect(mount).not_to be_nil
       end
+
+      init_definitions.each do |item, init_containers|
+        init_containers.each do |init_name|
+          mount = template.find_volume_mount(item, init_name, "trusted-cert-secret-volume", true)
+          expect(mount).not_to be_nil, "Expected initContainer #{init_name} in #{item} to mount trusted-cert-secret-volume"
+        end
+      end
     end
   end
 
@@ -58,7 +75,13 @@ describe 'extraVolumes and extraVolumeMounts configuration' do
         container = template.find_container(item, container_ref)
         mount = container.dig('volumeMounts').detect { |mount| mount["name"] == "trusted-cert-secret-volume" }
         expect(mount).to be_nil
+      end
 
+      init_definitions.each do |item, init_containers|
+        init_containers.each do |init_name|
+          mount = template.find_volume_mount(item, init_name, "trusted-cert-secret-volume", true)
+          expect(mount).to be_nil, "Expected initContainer #{init_name} in #{item} not to mount trusted-cert-secret-volume"
+        end
       end
     end
   end
